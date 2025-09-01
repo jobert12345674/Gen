@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Catch the Moving Circle Game</title>
+<style>
+  body {
+    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+    color: #eee;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    user-select: none;
+    overflow: hidden;
+    margin: 0;
+  }
+  #gameArea {
+    position: relative;
+    width: 600px;
+    height: 400px;
+    margin: 30px auto;
+    background: #1e2a38;
+    border-radius: 15px;
+    box-shadow: 0 0 15px #4caf50;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #player {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    background: #4caf50;
+    top: 175px;
+    left: 275px;
+    border-radius: 12px;
+    box-shadow: 0 0 10px #4caf50cc;
+    transition: background 0.3s ease;
+    filter: drop-shadow(0 0 4px #4caf50);
+  }
+  #target {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    background: #ff4081;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 15px #ff4081cc;
+    filter: drop-shadow(0 0 6px #ff4081);
+    transition: transform 0.3s ease;
+  }
+  #scoreBoard {
+    text-align: center;
+    font-size: 26px;
+    font-weight: 600;
+    margin-top: 15px;
+    color: #80cbc4;
+    text-shadow: 0 0 5px #80cbc4bb;
+  }
+  #timer {
+    text-align: center;
+    font-size: 20px;
+    color: #ffab91;
+    margin-bottom: 5px;
+    font-weight: 600;
+    text-shadow: 0 0 4px #ffab91bb;
+  }
+  /* Player catch/miss animation */
+  .catch {
+    background: #00e676 !important;
+    filter: drop-shadow(0 0 10px #00e676);
+  }
+  .miss {
+    background: #f44336 !important;
+    filter: drop-shadow(0 0 10px #f44336);
+  }
+</style>
+</head>
+<body>
+
+<div id="timer">Time Left: 30s</div>
+<div id="gameArea" tabindex="0">
+  <div id="player"></div>
+  <div id="target"></div>
+</div>
+<div id="scoreBoard">Score: 0</div>
+
+<script>
+  const player = document.getElementById('player');
+  const target = document.getElementById('target');
+  const gameArea = document.getElementById('gameArea');
+  const scoreBoard = document.getElementById('scoreBoard');
+  const timerDisplay = document.getElementById('timer');
+
+  const gameWidth = gameArea.clientWidth;
+  const gameHeight = gameArea.clientHeight;
+
+  let playerPos = { x: 275, y: 175 };
+  const playerSpeed = 5; // slower but smooth movement
+  let moveX = 0;
+  let moveY = 0;
+
+  let score = 0;
+  let gameTime = 30; // seconds
+  let gameInterval;
+  let targetInterval;
+  let targetMoveSpeed = 1200; // start slower
+
+  // Place target randomly inside gameArea
+  function moveTargetRandomly() {
+    const maxX = gameWidth - target.clientWidth;
+    const maxY = gameHeight - target.clientHeight;
+    const x = Math.floor(Math.random() * maxX);
+    const y = Math.floor(Math.random() * maxY);
+    target.style.left = x + 'px';
+    target.style.top = y + 'px';
+    // Add subtle scale animation on move
+    target.style.transform = 'scale(1.1)';
+    setTimeout(() => {
+      target.style.transform = 'scale(1)';
+    }, 200);
+  }
+
+  // Smooth player movement update loop
+  function updatePlayerPosition() {
+    playerPos.x += moveX;
+    playerPos.y += moveY;
+
+    // Boundaries
+    playerPos.x = Math.min(Math.max(0, playerPos.x), gameWidth - player.clientWidth);
+    playerPos.y = Math.min(Math.max(0, playerPos.y), gameHeight - player.clientHeight);
+
+    player.style.left = playerPos.x + 'px';
+    player.style.top = playerPos.y + 'px';
+  }
+
+  // Handle keyboard input for smooth movement
+  const keysPressed = {};
+  window.addEventListener('keydown', (e) => {
+    keysPressed[e.key] = true;
+    updateMovement();
+  });
+  window.addEventListener('keyup', (e) => {
+    delete keysPressed[e.key];
+    updateMovement();
+  });
+
+  function updateMovement() {
+    moveX = 0;
+    moveY = 0;
+    if (keysPressed['ArrowUp'] || keysPressed['w']) moveY = -playerSpeed;
+    if (keysPressed['ArrowDown'] || keysPressed['s']) moveY = playerSpeed;
+    if (keysPressed['ArrowLeft'] || keysPressed['a']) moveX = -playerSpeed;
+    if (keysPressed['ArrowRight'] || keysPressed['d']) moveX = playerSpeed;
+  }
+
+  // Touch support for mobile devices
+  let touchStart = null;
+  gameArea.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }
+  });
+  gameArea.addEventListener('touchmove', (e) => {
+    if (touchStart && e.touches.length === 1) {
+      const touch = e.touches[0];
+      const dx = touch.clientX - touchStart.x;
+      const dy = touch.clientY - touchStart.y;
+      playerPos.x = Math.min(Math.max(0, playerPos.x + dx), gameWidth - player.clientWidth);
+      playerPos.y = Math.min(Math.max(0, playerPos.y + dy), gameHeight - player.clientHeight);
+      player.style.left = playerPos.x + 'px';
+      player.style.top = playerPos.y + 'px';
+      touchStart = { x: touch.clientX, y: touch.clientY };
+      e.preventDefault();
+    }
+  });
+  gameArea.addEventListener('touchend', () => {
+    touchStart = null;
+  });
+
+  // On clicking target, check if player is close enough to catch
+  target.addEventListener('click', () => {
+    const targetRect = target.getBoundingClientRect();
+    const playerRect = player.getBoundingClientRect();
+
+    const dx = Math.abs((targetRect.left + targetRect.width/2) - (playerRect.left + playerRect.width/2));
+    const dy = Math.abs((targetRect.top + targetRect.height/2) - (playerRect.top + playerRect.height/2));
+
+    // Catch radius increased to 70 for easier catching
+    if (dx < 70 && dy < 70) {
+      score++;
+      scoreBoard.textContent = `Score: ${score}`;
+
+      // Visual feedback: catch
+      player.classList.add('catch');
+      setTimeout(() => player.classList.remove('catch'), 400);
+
+      // Speed up target movement every 5 points (down to 400ms minimum)
+      if (score % 5 === 0 && targetMoveSpeed > 400) {
+        targetMoveSpeed -= 150;
+        clearInterval(targetInterval);
+        targetInterval = setInterval(moveTargetRandomly, targetMoveSpeed);
+      }
+
+      moveTargetRandomly();
+    } else {
+      // Visual feedback: miss
+      player.classList.add('miss');
+      setTimeout(() => player.classList.remove('miss'), 400);
+    }
+  });
+
+  // Game timer countdown
+  function startGameTimer() {
+    timerDisplay.textContent = `Time Left: ${gameTime}s`;
+    gameInterval = setInterval(() => {
+      gameTime--;
+      timerDisplay.textContent = `Time Left: ${gameTime}s`;
+      if (gameTime <= 0) {
+        clearInterval(gameInterval);
+        clearInterval(targetInterval);
+        alert(`Game Over! Your final score is: ${score}`);
+        resetGame();
+      }
+    }, 1000);
+  }
+
+  // Reset game to initial state
+  function resetGame() {
+    score = 0;
+    scoreBoard.textContent = `Score: ${score}`;
+    gameTime = 30;
+    targetMoveSpeed = 1200;
+    moveTargetRandomly();
+    startGameTimer();
+    targetInterval = setInterval(moveTargetRandomly, targetMoveSpeed);
+  }
+
+  // Start smooth animation loop for player movement
+  function gameLoop() {
+    updatePlayerPosition();
+    requestAnimationFrame(gameLoop);
+  }
+
+  // Initialize
+  resetGame();
+  gameLoop();
+
+</script>
+
+</body>
+</html>
